@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Boom & Crash Pro - Serveur</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #0a0e14;
+            color: #c8d4e0;
+            font-family: 'Segoe UI', monospace;
+            padding: 20px;
+        }
+        .container { max-width: 1400px; margin: 0 auto; }
+        .header { background: #0f1820; padding: 20px; border-radius: 14px; border: 1px solid #1e2e3a; margin-bottom: 20px; }
+        .header h1 { font-size: 2rem; font-weight: 300; }
+        .header h1 .version { font-size: 0.8rem; background: #4caf84; color: #0a0e14; padding: 2px 12px; border-radius: 20px; }
+        .sub-header { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 10px; color: #7e9ab0; font-size: 0.9rem; }
+        .status-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; }
+        .status-dot.online { background: #4caf84; }
+        .status-dot.offline { background: #f06a6a; }
+        .status-dot.pending { background: #f0c060; animation: pulse 1s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            background: #0f1820;
+            padding: 15px 18px;
+            border-radius: 14px;
+            border: 1px solid #1e2e3a;
+            transition: 0.3s;
+        }
+        .stat-card:hover { border-color: #f0c060; transform: translateY(-2px); }
+        .stat-card .label { font-size: 0.65rem; color: #7e9ab0; text-transform: uppercase; }
+        .stat-card .value { font-size: 1.5rem; font-weight: 700; color: #f0c060; }
+        .stat-card .value.good { color: #4caf84; }
+        .stat-card .value.bad { color: #f06a6a; }
+        .stat-card .sub { font-size: 0.7rem; color: #7e9ab0; margin-top: 4px; }
+
+        .actions { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .btn {
+            background: #4a8a9a;
+            border: none;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: inherit;
+            transition: 0.2s;
+        }
+        .btn:hover { transform: scale(1.03); opacity: 0.9; }
+        .btn.success { background: #4caf84; }
+        .btn.warning { background: #f0c060; color: #0a0e14; }
+        .btn.danger { background: #f06a6a; }
+
+        .log {
+            background: #0f1820;
+            padding: 15px 20px;
+            border-radius: 14px;
+            border: 1px solid #1e2e3a;
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 0.75rem;
+        }
+        .log .entry { padding: 2px 0; border-bottom: 1px solid #0a0e14; color: #7e9ab0; }
+        .log .entry .time { color: #4a6a7a; margin-right: 10px; }
+        .log .entry .spike { color: #f0c060; font-weight: 700; }
+        .log .entry .signal { color: #ff8c42; font-weight: 700; }
+        .log::-webkit-scrollbar { width: 4px; }
+        .log::-webkit-scrollbar-track { background: #0a0e14; }
+        .log::-webkit-scrollbar-thumb { background: #1e2e3a; border-radius: 10px; }
+
+        @media (max-width: 600px) {
+            .stats-grid { grid-template-columns: 1fr 1fr; }
+            .header h1 { font-size: 1.4rem; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>📊 Boom & Crash Pro <span class="version">Serveur</span></h1>
+        <div class="sub-header">
+            <span id="status"><span class="status-dot offline" id="statusDot"></span> Déconnecté</span>
+            <span>🔄 Mise à jour: <span id="lastUpdate">-</span></span>
+            <span>📦 Ticks: <span id="tickCount">0</span></span>
+            <span>💾 Cache: <span id="cacheSize">0</span></span>
+        </div>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="label">⚡ Spikes</div>
+            <div class="value" id="statSpikes">0</div>
+            <div class="sub" id="statLastSpike">Dernier: -</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">📊 Signaux</div>
+            <div class="value" id="statSignals">0</div>
+            <div class="sub" id="statWinrate">Winrate: 0%</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">💰 Profit Factor</div>
+            <div class="value" id="statPF">0.0</div>
+            <div class="sub" id="statDrawdown">Drawdown: 0%</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">🔬 Optimisation</div>
+            <div class="value" id="statOpt">-</div>
+            <div class="sub" id="statOptWinrate">-</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">📍 Zones SMC</div>
+            <div class="value" id="statZones">0</div>
+            <div class="sub" id="statZonesDetail">OB: 0 · SD: 0 · FVG: 0</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">🔄 Cache</div>
+            <div class="value" id="statCache">0</div>
+            <div class="sub" id="statCacheStatus">-</div>
+        </div>
+    </div>
+
+    <div class="actions">
+        <button class="btn success" onclick="refreshData()">🔄 Actualiser</button>
+        <button class="btn warning" onclick="recalculate()">⚡ Recalculer tout</button>
+        <button class="btn danger" onclick="clearCache()">🗑️ Vider cache</button>
+    </div>
+
+    <div class="log" id="logContainer">
+        <div style="color:#4a6a7a;font-size:0.7rem;margin-bottom:8px;">📋 Journal</div>
+        <div id="logEntries">
+            <div class="entry"><span class="time">[--:--:--]</span> Connecté au serveur</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let updateInterval = null;
+
+    async function fetchData() {
+        try {
+            const response = await fetch('/api/data');
+            const data = await response.json();
+            
+            document.getElementById('tickCount').textContent = data.ticks ? data.ticks.length : 0;
+            document.getElementById('cacheSize').textContent = data.ticks ? data.ticks.length : 0;
+            
+            if (data.stats) {
+                document.getElementById('statSpikes').textContent = data.stats.spikeCount || 0;
+                if (data.stats.lastSpike) {
+                    const date = new Date(data.stats.lastSpike);
+                    document.getElementById('statLastSpike').textContent = `Dernier: ${date.toLocaleTimeString()}`;
+                }
+            }
+            
+            if (data.backtest) {
+                document.getElementById('statSignals').textContent = data.backtest.totalTrades || 0;
+                document.getElementById('statWinrate').textContent = `Winrate: ${data.backtest.winRate?.toFixed(1) || 0}%`;
+                document.getElementById('statPF').textContent = data.backtest.profitFactor?.toFixed(2) || 0;
+                document.getElementById('statDrawdown').textContent = `Drawdown: ${data.backtest.maxDrawdown?.toFixed(1) || 0}%`;
+            }
+            
+            if (data.optimization) {
+                document.getElementById('statOpt').textContent = '✅';
+                document.getElementById('statOptWinrate').textContent = `${data.optimization.winrate?.toFixed(1) || 0}%`;
+            }
+            
+            if (data.smcZones) {
+                const zones = data.smcZones;
+                const total = (zones.ob?.length || 0) + (zones.sd?.length || 0) + (zones.fvg?.length || 0);
+                document.getElementById('statZones').textContent = total;
+                document.getElementById('statZonesDetail').textContent = 
+                    `OB: ${zones.ob?.length || 0} · SD: ${zones.sd?.length || 0} · FVG: ${zones.fvg?.length || 0}`;
+                document.getElementById('statCache').textContent = total;
+            }
+            
+            if (data.lastUpdate) {
+                const date = new Date(data.lastUpdate);
+                document.getElementById('lastUpdate').textContent = date.toLocaleTimeString();
+            }
+            
+            const statusResponse = await fetch('/api/status');
+            const status = await statusResponse.json();
+            const dot = document.getElementById('statusDot');
+            const statusText = document.getElementById('status');
+            if (status.status === 'online') {
+                dot.className = 'status-dot online';
+                statusText.innerHTML = '<span class="status-dot online"></span> Connecté';
+            } else {
+                dot.className = 'status-dot offline';
+                statusText.innerHTML = '<span class="status-dot offline"></span> Déconnecté';
+            }
+            
+        } catch (e) {
+            console.error('Erreur fetch:', e);
+        }
+    }
+
+    async function refreshData() {
+        addLog('🔄 Actualisation...');
+        await fetchData();
+        addLog('✅ Actualisé');
+    }
+
+    async function recalculate() {
+        addLog('⚡ Recalcul en cours...');
+        try {
+            await fetch('/api/recalculate', { method: 'POST' });
+            addLog('✅ Recalcul terminé');
+            setTimeout(fetchData, 2000);
+        } catch (e) {
+            addLog('❌ Erreur');
+        }
+    }
+
+    async function clearCache() {
+        addLog('🗑️ Vidage du cache...');
+        try {
+            await fetch('/api/clear', { method: 'POST' });
+            addLog('✅ Cache vidé');
+            fetchData();
+        } catch (e) {
+            addLog('❌ Erreur');
+        }
+    }
+
+    function addLog(message) {
+        const container = document.getElementById('logEntries');
+        const entry = document.createElement('div');
+        entry.className = 'entry';
+        const time = new Date().toLocaleTimeString();
+        entry.innerHTML = `<span class="time">[${time}]</span> ${message}`;
+        container.appendChild(entry);
+        if (container.children.length > 50) container.removeChild(container.firstChild);
+        container.scrollTop = container.scrollHeight;
+    }
+
+    fetchData();
+    updateInterval = setInterval(fetchData, 5000);
+    addLog('🚀 Connecté au serveur');
+    addLog('💡 Rafraîchissement automatique toutes les 5s');
+</script>
+</body>
+</html>
